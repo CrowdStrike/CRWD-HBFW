@@ -384,6 +384,30 @@ namespace CrwdHbfw
             if ((flags & FirewallFilterFlags.Indexed) != 0) parts.Add("Indexed");
             return string.Join(", ", parts);
         }
+
+        // Wrapper methods — keeps Marshal usage out of the PowerShell layer.
+        // P/Invoke into WFP native APIs requires Marshal; these helpers contain
+        // the unmanaged memory operations inside C# where they belong.
+        public static int SizeOfCondition()
+        {
+            return Marshal.SizeOf(typeof(FWPM_FILTER_CONDITION0));
+        }
+        public static IntPtr ReadPtrAt(IntPtr array, int index)
+        {
+            return Marshal.ReadIntPtr(IntPtr.Add(array, index * Marshal.SizeOf(typeof(IntPtr))));
+        }
+        public static FWPM_FILTER0 MarshalFilter(IntPtr ptr)
+        {
+            return (FWPM_FILTER0)Marshal.PtrToStructure(ptr, typeof(FWPM_FILTER0));
+        }
+        public static Guid MarshalGuid(IntPtr ptr)
+        {
+            return (Guid)Marshal.PtrToStructure(ptr, typeof(Guid));
+        }
+        public static FWPM_FILTER_CONDITION0 MarshalCondition(IntPtr ptr)
+        {
+            return (FWPM_FILTER_CONDITION0)Marshal.PtrToStructure(ptr, typeof(FWPM_FILTER_CONDITION0));
+        }
     }
 }
 '@
@@ -783,9 +807,7 @@ function Get-WfpFiltersNative {
         $entries = [IntPtr]::Zero
         $numReturned = [uint32]0
 
-        $filterSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][CrwdHbfw.FWPM_FILTER0])
-        $condSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][CrwdHbfw.FWPM_FILTER_CONDITION0])
-        $ptrSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][IntPtr])
+        $condSize = [CrwdHbfw.WfpNative]::SizeOfCondition()
 
         do {
             $hr = [CrwdHbfw.WfpNative]::FwpmFilterEnum0($engineHandle, $enumHandle, $batchSize, [ref]$entries, [ref]$numReturned)
@@ -796,14 +818,13 @@ function Get-WfpFiltersNative {
 
             if ($numReturned -gt 0 -and $entries -ne [IntPtr]::Zero) {
                 for ($i = 0; $i -lt $numReturned; $i++) {
-                    $filterPtrPtr = [IntPtr]::Add($entries, $i * $ptrSize)
-                    $filterPtr = [System.Runtime.InteropServices.Marshal]::ReadIntPtr($filterPtrPtr)
-                    $filter = [System.Runtime.InteropServices.Marshal]::PtrToStructure($filterPtr, [type][CrwdHbfw.FWPM_FILTER0])
+                    $filterPtr = [CrwdHbfw.WfpNative]::ReadPtrAt($entries, $i)
+                    $filter = [CrwdHbfw.WfpNative]::MarshalFilter($filterPtr)
 
                     $filterName = $filter.displayData.name
                     $providerKeyStr = ''
                     if ($filter.providerKey -ne [IntPtr]::Zero) {
-                        $pkGuid = [System.Runtime.InteropServices.Marshal]::PtrToStructure($filter.providerKey, [type][System.Guid])
+                        $pkGuid = [CrwdHbfw.WfpNative]::MarshalGuid($filter.providerKey)
                         $providerKeyStr = $pkGuid.ToString('B')
                     }
                     $actionType = [CrwdHbfw.WfpNative]::GetActionTypeName($filter.action.type)
@@ -815,7 +836,7 @@ function Get-WfpFiltersNative {
                     if ($filter.numFilterConditions -gt 0 -and $filter.filterCondition -ne [IntPtr]::Zero) {
                         for ($j = 0; $j -lt $filter.numFilterConditions; $j++) {
                             $condPtr = [IntPtr]::Add($filter.filterCondition, $j * $condSize)
-                            $cond = [System.Runtime.InteropServices.Marshal]::PtrToStructure($condPtr, [type][CrwdHbfw.FWPM_FILTER_CONDITION0])
+                            $cond = [CrwdHbfw.WfpNative]::MarshalCondition($condPtr)
 
                             $guidStr = $cond.fieldKey.ToString()
                             $fieldKeyName = if ($script:ConditionGuidMap.ContainsKey($guidStr)) {

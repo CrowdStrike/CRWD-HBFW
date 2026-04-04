@@ -29,6 +29,11 @@ jobs:
           # Scan the module source and tests; exclude vendored third-party code
           directory-to-scan: .
           ignore-globs: "vendor/**,**/*.Designer.cs,**/*.resx"
+          # DS104456: "Use of restricted functions" (Marshal.PtrToStructure) — false positive.
+          # This rule fires on the P/Invoke WFP interop layer inside the C# here-string
+          # in crwd-hbfw.psm1. Marshal is required for native WFP API access and is
+          # intentional; no user-controlled data is passed to these calls.
+          exclude-rules: "DS104456"
           output-filename: devskim-results.sarif
 
       - name: Upload SARIF results to GitHub Security tab
