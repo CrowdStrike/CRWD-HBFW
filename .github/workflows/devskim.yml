@@ -29,14 +29,10 @@ jobs:
           # Scan the module source and tests; exclude vendored third-party code
           directory-to-scan: .
           ignore-globs: "vendor/**,**/*.Designer.cs,**/*.resx"
-          # Include all severity levels: critical, important, moderate, low, informational
-          severity-to-check: critical,important,moderate,low
-          # Report findings with any confidence level: high, medium, low
-          confidence-to-check: high,medium,low
           output-filename: devskim-results.sarif
 
       - name: Upload SARIF results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: devskim-results.sarif
