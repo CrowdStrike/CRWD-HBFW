@@ -49,7 +49,7 @@ $ErrorActionPreference = 'Stop'
 
 $ProjectRoot = Split-Path $PSScriptRoot -Parent
 $ModuleName = 'crwd-hbfw'
-$ManifestPath = Join-Path $ProjectRoot $ModuleName "$ModuleName.psd1"
+$ManifestPath = Join-Path (Join-Path $ProjectRoot $ModuleName) "$ModuleName.psd1"
 
 # ---------------------------------------------------------------------------
 # Pre-flight checks
