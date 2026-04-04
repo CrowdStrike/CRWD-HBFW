@@ -1,0 +1,79 @@
+name: PSScriptAnalyzer
+
+on:
+  push:
+    branches: ["main", "feature/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: PSScriptAnalyzer
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install PSScriptAnalyzer and ConvertToSARIF
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
+          }
+          if (-not (Get-Module -ListAvailable -Name ConvertToSARIF)) {
+            Install-Module -Name ConvertToSARIF -Force -Scope CurrentUser
+          }
+
+      - name: Run PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Import-Module PSScriptAnalyzer
+          Import-Module ConvertToSARIF
+
+          $rules = @(
+            'PSAvoidUsingInvokeExpression',
+            'PSAvoidUsingPlainTextForPassword',
+            'PSAvoidUsingConvertToSecureStringWithPlainText',
+            'PSAvoidUsingWriteHost',
+            'PSUseDeclaredVarsMoreThanAssignments',
+            'PSUseApprovedVerbs',
+            'PSAvoidGlobalVars',
+            'PSUseShouldProcessForStateChangingFunctions'
+          )
+
+          $results = Invoke-ScriptAnalyzer `
+            -Path ./crwd-hbfw `
+            -Recurse `
+            -IncludeRule $rules
+
+          # Print findings to the log
+          $results | Format-Table -AutoSize
+
+          # Produce SARIF output
+          $results | ConvertTo-SARIF -FilePath psscriptanalyzer-results.sarif
+
+          # Fail the job if any Error-severity findings exist
+          $errors = $results | Where-Object { $_.Severity -eq 'Error' }
+          if ($errors) {
+            Write-Error "PSScriptAnalyzer found $($errors.Count) Error-severity finding(s)."
+            exit 1
+          }
+
+      - name: Upload SARIF results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: psscriptanalyzer-results.sarif
+
+      - name: Upload SARIF as artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: psscriptanalyzer-sarif
+          path: psscriptanalyzer-results.sarif
