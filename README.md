@@ -12,7 +12,7 @@ CrowdStrike Firewall can have many network locations, and the agent will remove 
 
 This PS module is designed to help understand the current WFP active filters on a Windows Host with CrowdStrikes Falcon HostBased Firewall enabled.
 
-*Note:* _CRWD-HBFW_ v2.0 uses native Windows Filtering Platform (WFP) APIs via P/Invoke to `Fwpuclnt.dll`. No external module dependencies are required.
+*Note:* _CRWD-HBFW_ v2.0 uses native Windows Filtering Platform (WFP) APIs via P/Invoke to `Fwpuclnt.dll` or alternatively `netsh wfp`. No external module dependencies are required.
 
 ## Quick Start
 
