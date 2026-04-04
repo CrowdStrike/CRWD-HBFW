@@ -90,7 +90,7 @@ if ($PSCmdlet.ShouldProcess("PSGallery", "Publish $ModuleName v$version")) {
     }
 
     Write-Host "`n==> Publishing $ModuleName v$version to PSGallery ..."
-    Publish-Module -Name $ModuleName -NuGetApiKey $NuGetApiKey -RequiredVersion $version -Repository PSGallery -Verbose
+    Publish-Module -Path (Join-Path $ProjectRoot $ModuleName) -NuGetApiKey $NuGetApiKey -Repository PSGallery -Verbose
 
     Write-Host "`n==> Published successfully." -ForegroundColor Green
     Write-Host "    https://www.powershellgallery.com/packages/$ModuleName/$version"
