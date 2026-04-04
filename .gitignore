@@ -1,2 +1,5 @@
 internals
 pkg
+vendor
+.memories
+.examples

@@ -6,34 +6,24 @@ These steps will register your local folder as a PSRepository and Package your P
 
 (Administrative PowerShell Prompt)
 
-Dep:
-
-```powershell
-Install-Module -Name NtObjectManager -RequiredVersion 2.0.0
-```
-
 Build Install:
 
 ```powershell
-cd $HOME\Sandbox\CRWD-HBFW
-Copy-Item -Force -Recurse .\crwd-hbfw $HOME\Documents\WindowsPowerShell\Modules\.
-Publish-Module -Name crwd-hbfw -Repository LocalModules -Force -Verbose
-Install-Module crwd-hbfw -Repository LocalModules -Verbose -Force -AllowClobber -Scope AllUsers
-Import-Module -Name crwd-hbfw
-Get-CrwdHbfw
+.\tests\build.ps1
 ```
 
 Remove:
 
 ```powershell
-Remove-Module -Name crwd-hbfw
-Uninstall-Module -Name crwd-hbfw -AllVersions
-Remove-Item -Force -Recurse $HOME\Documents\WindowsPowerShell\Modules\crwd-hbfw*
-Remove-Item -Force -Recurse $HOME\Documents\WindowsPowerShell\Repo\crwd-hbfw*
+.\tests\reset.ps1
 ```
+
+See `tests\build.ps1` and `tests\reset.ps1` for the full documented scripts, including prerequisite setup for the `LocalModules` repository.
 
 
 ## Standard Start
+
+> **Note:** The steps below are now automated by `tests\build.ps1`. Running the Quick Start above is sufficient — `build.ps1` will detect a missing `LocalModules` repository, offer to create it, and handle all registration steps. The manual steps are preserved here for reference only.
 
 * At the PowerShell prompt enter get the first line returned from the following command:
 
@@ -84,6 +74,8 @@ LocalModules              Trusted              C:\Users\xxxxx\Documents\WindowsP
 
 ## These steps will create a module directory and manifest file:
 
+> **Note:** These are one-time setup steps. The `crwd-hbfw` module directory and `crwd-hbfw.psd1` manifest already exist in this repository. These steps are preserved here for reference only — you do not need to run them.
+
 ### Option 1:
 
 * Create the directory
@@ -125,6 +117,8 @@ Copy-Item -Force -Recurse "$HOME\sandbox\<module name>" "$HOME\Documents\Windows
 
 ## These steps will create the actual module (NuGet package)
 
+> **Note:** The `build.ps1` script automates the steps below, including creating a local NuGet package and installing it. Running the Quick Start above is sufficient — `build.ps1` will handle all of these steps for you. The manual steps are preserved here for reference only.
+
 Install `Nu-Get` and package the the Module Locally
 
 ```powershell
@@ -160,6 +154,12 @@ This command creates a new file in your Repo directory using the format:
 
 `$HOME\Documents\WindowsPowerShell\Repo\<module name>.<version>.nupkg`
 
+When using `build.ps1`, the `.nupkg` is written to:
+
+```
+$HOME\Documents\WindowsPowerShell\Repo\crwd-hbfw.<version>.nupkg
+```
+
 Example: 
 
 ```powershell
@@ -189,18 +189,22 @@ VERBOSE: For publisher validation, using the previously-installed module 'crwd-h
 VERBOSE: Module 'crwd-hbfw' was installed successfully to path 'C:\Program Files\WindowsPowerShell\Modules\crwd-hbfw\1.0.1'.
 ```
 
-List Loaded Modules or (Get-InstalledModule)
+## List Loaded Modules or (Get-InstalledModule)
+
+> **Note:** The `build.ps1` script includes a smoke test to verify that the module was installed and imported successfully. If you want to verify manually, you can use the following commands.
 
 ```powershell
 PS > Get-Module
 
 ModuleType Version    Name                                ExportedCommands
 ---------- -------    ----                                ----------------
+Script     2.0.0      crwd-hbfw                           {Format-CrwdHbfw, Get-CrwdHbfw}
+Script     1.0        GroupSet                            {BuildResourceCommonParameters, BuildResourceString, GroupSet}
 Manifest   3.1.0.0    Microsoft.PowerShell.Management     {Add-Computer, Add-Content, Checkpoint-Computer, Clear-Content...}
 Manifest   3.1.0.0    Microsoft.PowerShell.Utility        {Add-Member, Add-Type, Clear-Variable, Compare-Object...}
 Binary     1.0.0.1    PackageManagement                   {Find-Package, Find-PackageProvider, Get-Package, Get-PackageProvider...}
-Script     1.0.0.1    PowerShellGet                       {Find-Command, Find-DscResource, Find-Module, Find-RoleCapability...}
-Script     2.0.0      PSReadline                          {Get-PSReadLineKeyHandler, Get-PSReadLineOption, Remove-PSReadLineKeyHandler, Set-PSReadLin...
+Script     1.0.0.1    PowerShellGet                       {Find-Command, Find-DscResource, Find-Module, Find-RoleCapability...} 
+...
 ```
 
 ```powershell
@@ -208,8 +212,8 @@ PS > Get-InstalledModule
 
 Version    Name                                Repository           Description
 -------    ----                                ----------           -----------
-2.0.0      NtObjectManager                     PSGallery            This module adds a provider and cmdlets to access the NT object manager namespace.
-2.2.3      PSFalcon                            PSGallery            PowerShell for the CrowdStrike Falcon OAuth2 APIs
+5.0.166    AWSPowerShell                       PSGallery            The AWS Tools for Windows PowerShell lets developers and administrators mana...
+2.0.0      crwd-hbfw                           LocalModules         CrowdStrike Powershell module for parsing WFP for Falcon Host Based Firewall...
 ```
 
 *Note: If your new module doesn't import automatically, your may need to run `Import-Module`*
@@ -229,21 +233,48 @@ Script     1.0.1      crwd-hbfw                           {Format-CrwdHbfw, Get-
 
 ## PowerShell Gallery (PSGallery)
 
-Now that you have gone through the process of creating a PowerShell module that you can import. If you wish to share this with the world so that others may reuse what you have created, you can publish to the PSGallery. The PSGallery is the default PowerShell location that users find new modules, download them and receive updates.
+Publishing to PSGallery is handled by `tests\publish.ps1`, which is intentionally separate from `build.ps1` (local-only). The script includes pre-flight checks and a confirmation prompt to prevent accidental releases.
 
-To do this you will need to sign up for a free account and get your `-NuGetApiKey`
+**Do not publish until:**
+1. The module has been installed locally via `build.ps1` and verified
+2. Integration tests have passed on live Windows hosts with Falcon sensor
+3. `ModuleVersion` in `crwd-hbfw.psd1` has been bumped to the intended release version
+4. `CHANGELOG.md` has been updated for the release
 
-* Navigate to https://www.powershellgallery.com/ and sign-in.
-* In the upper right click on your sign-in name dropdown and choose ‘API Keys’.
-* Click ‘Create’, fill in the form and save your key someplace safe so you remember it.
+**Get a NuGet API key:**
 
-Now that you have an apikey you may publish to the PSGallery just like you published to your LocalModules repository. 
+* Navigate to https://www.powershellgallery.com/ and sign in
+* Click your username dropdown → **API Keys** → **Create**
+* Save the key securely — do not commit it to source control
 
-Example:
+**Dry run (validate without publishing):**
 
 ```powershell
-Publish-Module -Name ManageRoles -NuGetApiKey 'ab12cde3fgh45ijk67lmnopq8rs9tuvwxyzabcdefghij0' -requiredversion 1.1.0 -verbose
+.\tests\publish.ps1 -NuGetApiKey 'your-key-here' -WhatIf
 ```
+
+**Publish (requires typing the version number to confirm):**
+
+```powershell
+.\tests\publish.ps1 -NuGetApiKey 'your-key-here'
+```
+
+The script will:
+1. Verify the manifest and read the version from `crwd-hbfw.psd1`
+2. Confirm the version is installed locally
+3. Check that the version does not already exist on PSGallery
+4. Prompt you to type the version number before publishing
+
+## Testing
+
+Install Pester v5 and run the unit tests (cross-platform, no elevation required):
+
+```powershell
+Install-Module -Name Pester -MinimumVersion 5.0 -Force -SkipPublisherCheck
+Invoke-Pester -Path .\tests\crwd-hbfw.Tests.ps1 -Output Detailed
+```
+
+See `TESTING.md` for integration test instructions (Windows + Administrator + Falcon sensor required).
 
 ## If Types and Formats Are not yet available
 

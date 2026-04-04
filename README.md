@@ -12,7 +12,7 @@ CrowdStrike Firewall can have many network locations, and the agent will remove 
 
 This PS module is designed to help understand the current WFP active filters on a Windows Host with CrowdStrikes Falcon HostBased Firewall enabled.
 
-*Note:* _CRWD-HBFW_ utilizes [NtObjectManager](https://github.com/googleprojectzero/sandbox-attacksurface-analysis-tools/tree/main/NtObjectManager) to access the WFP APIs. This module adds a provider and cmdlets to access the NT object manager namespace. 
+*Note:* _CRWD-HBFW_ v2.0 uses native Windows Filtering Platform (WFP) APIs via P/Invoke to `Fwpuclnt.dll`. No external module dependencies are required.
 
 ## Quick Start
 
@@ -26,8 +26,6 @@ Set-PSRepository -Name 'PSGallery' -InstallationPolicy Trusted
 To install, run the following from an elevated powershell shell:
 
 ```powershell
-#Install-Module NtObjectManager
-Install-Module -Name NtObjectManager -RequiredVersion 2.0.0
 Install-Module crwd-hbfw
 ```
 
@@ -36,8 +34,46 @@ Now the `Get-CrwdHbfw` command should be available.
 You can validate and get more info via the help command:
 
 ```powershell
-Get-Help Get-CrwdHbfw
-```
+PS> Get-Help Get-CrwdHbfw
+
+NAME
+    Get-CrwdHbfw
+
+SYNOPSIS
+    Enumerate CrowdStrike Host-Based Firewall (WFP) filters with optional filtering.
+
+
+SYNTAX
+    Get-CrwdHbfw [[-ActionType] <String>] [[-Id] <String>] [[-RuleType] <String>] [[-LPort] <String>] [[-RPort] <String>] [[-LIP] <String>]
+    [[-RIP] <String>] [[-Protocol] <String>] [[-AppId] <String>] [<CommonParameters>]
+
+
+DESCRIPTION
+    Get-CrwdHbfw queries the Windows Filtering Platform (WFP) engine via
+    FwpmFilterEnum0 and returns filters created by the CrowdStrike Falcon sensor.
+
+    Filters are returned as CRWDFWFilter objects. Results can be narrowed by
+    action type, rule type, filter ID, local/remote port, local/remote IP address,
+    IP protocol, or application path.
+
+    By default (RuleType '[default]') the function returns Persistent+Indexed
+    filters, which represent the active CrowdStrike policy rules. Use
+    -RuleType 'BootTime, Indexed' to enumerate boot-time filters instead.
+
+    Requires Windows 10/11 or Windows Server 2016+, an elevated (Administrator)
+    session, the Base Filtering Engine (BFE) service running, and the CrowdStrike
+    Falcon sensor installed.
+
+
+RELATED LINKS
+    Format-CrwdHbfw
+
+REMARKS
+    To see the examples, type: "get-help Get-CrwdHbfw -examples".
+    For more information, type: "get-help Get-CrwdHbfw -detailed".
+    For technical information, type: "get-help Get-CrwdHbfw -full".
+    For online help, type: "get-help Get-CrwdHbfw -online"
+```    
 
 ## Notes on Security
 
@@ -45,19 +81,14 @@ You must use an * elevated rights (Run as Administrator)* powershell session:
 
 ```powershell
 PS > Get-CrwdHbfw
-Get-FwFilter : Exception calling "EnumerateFilters" with "0" argument(s): "(0x80070005) - Access is denied."
-At C:\Users\xxxx\Documents\WindowsPowerShell\Modules\crwd-hbfw\crwd-hbfw.psm1:242 char:21
-+     foreach ($f in (Get-FwFilter | Where-Object -FilterScript $fsb))  ...
-+                     ~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException
-    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,Get-FwFilter
+FwpmEngineOpen0 failed with error 0x80070005. Ensure you are running as Administrator.
 ```
 
-_Note_: MS Defender may alert on `NtObjectManager 1.x` - [create exclusion](https://learn.microsoft.com/en-us/microsoft-365/security/defender-endpoint/configure-extension-file-exclusions-microsoft-defender-antivirus?view=o365-worldwide) for the module. It is recommended to use `NtObjectManager 2.x`, as stated in the installation.
+_Note_: MS Defender should not alert on this module as it no longer depends on `NtObjectManager`.
 
 ## Usage
 
-`Get-CrwdHbfw` is the main function of the module. It is a wrapper for `Get-FwFilter` from [NtObjectManager] and its output is filtered by `Get-CrwdHbfw` to only show the filters that are relevant to CrowdStrike HostBased Firewalls implemented by WFP.
+`Get-CrwdHbfw` is the main function of the module. It is a wrapper around the native Windows Filtering Platform (WFP) APIs and its output is filtered to only show the filters that are relevant to CrowdStrike HostBased Firewalls implemented by WFP.
 
 Provided Benefits:
 
@@ -67,14 +98,14 @@ Provided Benefits:
 - `Details` is a META property that contains the details of the FWPM_Condition filter in a human readable format when using `Format-Table`.
 
 ```powershell
-PS > Get-CRWDFwFilter -ActionType 'Permit' -LPort 3389 -Protocol Tcp | Format-Table
+PS > Get-CrwdHbfw -ActionType 'Permit' -LPort 3389 -Protocol Tcp | Format-Table
 Rule Type            Action Type          Id                   Details
 ---------            -----------          --                   -------
 Persistent, Indexed  Permit               110555               FLAGS: FlagsNoneSet:IsLoopback|IP_LOCAL_PORT: 3389|IP_PROTOCOL: Tcp|
 ```
 
 ```powershell
-> Get-CRWDFwFilter -ActionType 'Permit' -LPort 3389 | Sort-Object | Format-Table
+> Get-CrwdHbfw -ActionType 'Permit' -LPort 3389 | Sort-Object | Format-Table
 Rule Type            Action Type          Id                   Details
 ---------            -----------          --                   -------
 Persistent, Indexed  Permit               110507               FLAGS: FlagsNoneSet:IsLoopback|IP_LOCAL_PORT: 3389|IP_PROTOCOL: Udp|
@@ -84,7 +115,7 @@ Persistent, Indexed  Permit               110555               FLAGS: FlagsNoneS
 Slice an Array of `CRWDFWFilter`
 
 ```powershell
-PS > (Get-CRWDFwFilter -ActionType 'Permit')[0] | Format-Table
+PS > (Get-CrwdHbfw -ActionType 'Permit')[0] | Format-Table
 Rule Type            Action Type          Id                   Details
 ---------            -----------          --                   -------
 Persistent, Indexed  Permit               110555               FLAGS: FlagsNoneSet:IsLoopback|IP_LOCAL_PORT: 3389|IP_PROTOCOL: Tcp|
@@ -92,7 +123,7 @@ Persistent, Indexed  Permit               110555               FLAGS: FlagsNoneS
 
 ## Format-CrwdHbfw
 
-`Format-CrwdHbfw` is a custom formatter for the output of `CRWDFWFilter` types. It is not used by default, but can be used to format the output of `Get-CRWDFwFilter`.
+`Format-CrwdHbfw` is a custom formatter for the output of `CRWDFWFilter` types. It is not used by default, but can be used to format the output of `Get-CrwdHbfw`.
 
 Added Benefits:
 
@@ -102,7 +133,7 @@ Added Benefits:
 - Either a single filter or a list of filters can be piped to `Format-CrwdHbfw`
 
 ```powershell
-PS > (Get-CRWDFwFilter)[0] | Format-CrwdHbfw
+PS > (Get-CrwdHbfw)[0] | Format-CrwdHbfw
 ActionType: Permit
 EffectiveWeight: 1152921504606856098
 Id: 110555 [HEX: 0x1AFDB]
@@ -111,7 +142,7 @@ FWPM_CONDITION_FLAGS: FlagsNoneSet:IsLoopback
 FWPM_CONDITION_IP_LOCAL_PORT: 3389
 FWPM_CONDITION_IP_PROTOCOL: Tcp
 
-PS > Get-CRWDFwFilter -ActionType 'Permit' -LPort 3389 | Format-CrwdHbfw
+PS > Get-CrwdHbfw -ActionType 'Permit' -LPort 3389 | Format-CrwdHbfw
 ActionType: Permit
 EffectiveWeight: 1152921504606856098
 Id: 110555 [HEX: 0x1AFDB]
@@ -265,12 +296,14 @@ Get-CrwdHbfw -ActionType 'Block' -Debug | Format-Table
 [debug] Id:
 [debug] RuleType: Persistent, Indexed
 [debug] ------------------
-[debug] Get-StagedWFPFilter ** filterstring: ($_.Name -EQ "CrowdStrike WFP Filter") -AND ($_.ActionType -eq 'Block') -AND ($_.Flags -eq 'Persistent, Indexed')
-
 Rule Type            Action Type          Id                   Details
 ---------            -----------          --                   -------
 Persistent, Indexed  Block                110545               FLAGS: FlagsNoneSet:IsLoopback|IP_LOCAL_PORT: 50000|IP_PROTOCOL: Tcp|
 ```
+
+## Testing
+
+See [TESTING.md](TESTING.md) for unit and integration test instructions.
 
 ## Uninstall 
 
@@ -280,128 +313,16 @@ You must use an * elevated rights (Run as Administrator)* powershell session:
 
 ```powershell
 Uninstall-Module crwd-hbfw
-Uninstall-Module -Name NtObjectManager
 ```
 
-## Dependency
+## Under the Hood
 
-If you do not install the `NtObjectManager` module per the above instructions, you will get the following error:
+CRWD-HBFW v2.0 uses native Windows Filtering Platform (WFP) P/Invoke calls to `Fwpuclnt.dll` to enumerate filters directly. No external modules are required.
 
-```powershell
-PS > Get-CrwdHbfw
-Missing Required PowerShell Module 'NtObjectManager', with Cmdlet 'Get-FwFilter'
-At C:\Users\xxxx\Documents\WindowsPowerShell\Modules\crwd-hbfw\crwd-hbfw.psm1:328 char:9
-+         Throw "Missing Required PowerShell Module 'NtObjectManager',  ...
-+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : OperationStopped: (Missing Require... 'Get-FwFilter':String) [], RuntimeException
-    + FullyQualifiedErrorId : Missing Required PowerShell Module 'NtObjectManager', with Cmdlet 'Get-FwFilter'
-```
-
-## NtObjectManager
-
-PSGallery NtObjectManager - https://www.powershellgallery.com/packages/NtObjectManager/2.0.0  
-Owner: `googleprojectzero/sandbox-attacksurface-analysis-tools`  
-(c) Google LLC. 2015 - 2021  
-Developed by James Forshaw  
-
-*Under the Hood*
-
-`Get-FwFilter` from [NtObjectManager] is the core of `Get-CrwdHbfw`. Its output is filtered by `Get-CrwdHbfw` to only show the filters that are relevant to CrowdStrike HostBased Firewalls implemented by WFP.
+The module calls `FwpmEngineOpen0`, `FwpmFilterCreateEnumHandle0`, `FwpmFilterEnum0`, and `FwpmFilterDestroyEnumHandle0` to enumerate all WFP filters, then filters for those named "CrowdStrike WFP Filter". Condition GUIDs are resolved to human-readable `FWPM_CONDITION_*` names using a built-in lookup table derived from the Windows SDK.
 
 `CRWD-HBFW` provides additional types, recursive mapping of the Conditions, and formatters for viewing. Note the below activities would require recursive calls to view the `value` of the `conditionals` which administrators are often in need. (What TCP port is filtered in this rule, Which Application, etc..)
 
-List CrowdStrike Filters using only `NtObjectManager`
+## Previous Versions
 
-```powershell
-PS > C:\Users\demo> Get-FwProvider | Where-Object -Property Name -EQ 'CrowdStrike'
-
-KeyName                                Name
--------                                ----
-{dd00a9d2-2593-497a-b84e-a1c47ab952d5} CrowdStrike
-
-PS > Get-FwFilter | Where-Object -Property Name -EQ 'CrowdStrike WFP Filter'
-FilterId ActionType Name
--------- ---------- ----
-110487   Permit     CrowdStrike WFP Filter
-110576   Permit     CrowdStrike WFP Filter
-110517   Permit     CrowdStrike WFP Filter
-(...)
-
-```
-
-Lowlevel request of FW Filter using `Get-FwFilter`
-
-```powershell
-PS > Get-FwFilter | Where-Object {($_.FilterId -EQ '110576') -AND ($_.ActionType -EQ 'Permit')}
-FilterId ActionType Name
--------- ---------- ----
-110576   Permit     CrowdStrike WFP Filter
-```
-
-Lowlevel request of FW Filters using `Get-FwFilter` with expanded tabled outputs. `FWPM_Condition_*` values are a sublevel lower.
-
-```powershell
-PS > Get-FwFilter | Where-Object -Property FilterId -EQ '110546' | Sort-Object -Property ActionType | Format-Table -Property FilterId,ActionType,Key,Weight,EffectiveWeight,Conditions -AutoSize
-FilterId ActionType Key                                  Weight              EffectiveWeight     Conditions
--------- ---------- ---                                  ------              ---------------     ----------
-  110546      Block c5996155-fd4e-4838-358e-000000000000 1152921504606856096 1152921504606856096 {FWPM_CONDITION_IP_LOCAL_PORT, FWPM_CONDITION_IP_PROTOCOL, FWPM_CONDITION_FLAGS}
-```
-
-Lowlevel request of FW Filter using `Get-FwFilter` with list outputs. `FWPM_Condition_*` values are a sublevel lower.
-
-```powershell
-PS > Get-FwFilter | Where-Object -Property FilterId -EQ '110546' | Sort-Object -Property ActionType | Format-List -Property FilterId,ActionType,Key,Weight,EffectiveWeight,Conditions
-
-FilterId        : 110546
-ActionType      : Block
-Key             : c5996155-fd4e-4838-358e-000000000000
-Weight          : 1152921504606856096
-EffectiveWeight : 1152921504606856096
-Conditions      : {FWPM_CONDITION_IP_LOCAL_PORT, FWPM_CONDITION_IP_PROTOCOL, FWPM_CONDITION_FLAGS}
-```
-
-Examine entire `FirewallObject`.
-
-```powershell
-PS > Get-FwFilter | Where-Object {$_.FilterId -eq 110576} | Sort-Object | Format-List -Property *
-
-ActionType         : Permit
-LayerKey           : c38d57d1-05a7-4c33-904f-7fbceee60e82
-LayerKeyName       : FWPM_LAYER_ALE_AUTH_CONNECT_V4
-SubLayerKey        : 6f4cf567-44a9-4d00-aa33-e2f2afe237c2
-SubLayerKeyName    : {6f4cf567-44a9-4d00-aa33-e2f2afe237c2}
-Flags              : Boottime, Indexed
-Conditions         : {FWPM_CONDITION_IP_PROTOCOL, FWPM_CONDITION_CURRENT_PROFILE_ID, FWPM_CONDITION_ALE_USER_ID, FWPM_CONDITION_ALE_APP_ID...}
-Weight             : 1152921504606856100
-ProviderKey        : dd00a9d2-2593-497a-b84e-a1c47ab952d5
-ProviderData       : {}
-FilterId           : 110576
-EffectiveWeight    : 1152921504606856100
-FilterType         : 00000000-0000-0000-0000-000000000000
-CalloutKey         : 00000000-0000-0000-0000-000000000000
-CalloutKeyName     :
-IsCallout          : False
-HasAppId           : True
-HasPackageId       : False
-HasUserId          : True
-HasRemoteUserId    : False
-Key                : c5996155-fd4e-4838-538e-000000000000
-Name               : CrowdStrike WFP Filter
-Description        :
-KeyName            : {c5996155-fd4e-4838-538e-000000000000}
-SecurityDescriptor : O:BAG:SYD:AI(A;ID;0xf07ff;;;BA)(A;ID;0x307ff;;;NO)(A;ID;0x307ff;;;S-1-5-80-3088073201-1464728630-1879813800-1107566885-823218052)(A;ID;0x203f4;;;S-1-5-80-3141615172-2057878085-1754447212-2405740020-3916
-                     490453)(A;ID;0x307ff;;;S-1-5-80-3044542841-3639452079-4096941652-1606687743-1256249853)(A;ID;0x307ff;;;S-1-5-80-979556362-403687129-3954533659-2335141334-1547273080)(A;ID;0x203f4;;;S-1-5-80-3139157870-2
-                     983391045-3678747466-658725712-1809340420)(A;ID;0x307ff;;;S-1-5-80-1510742542-3632397484-604094731-3920060944-1272132581)(A;ID;RPDT;;;WD)
-ObjectName         : CrowdStrike WFP Filter
-NtType             : Name = Firewall - Index = -1
-IsContainer        : False
-```
-
-Under `NtObjectManager` version `1.x`
-
-```powershell
-(Get-FwFilter | Where-Object {$_.FilterId -eq 110576}).GetType()
-IsPublic IsSerial Name                                     BaseType
--------- -------- ----                                     --------
-True     False    FirewallFilter                           NtApiDotNet.Net.Firewall.FirewallObject
-```
+In v1.x, CRWD-HBFW depended on the `NtObjectManager` module (by Google Project Zero) for WFP access via `Get-FwFilter`. Starting with v2.0, this dependency has been removed in favor of direct native API calls.
