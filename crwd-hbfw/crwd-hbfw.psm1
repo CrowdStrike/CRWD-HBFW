@@ -1109,10 +1109,16 @@ function Get-StagedWFPFilter {
             # Only set properties that exist on CRWDFWFilter
             if ($E.PSObject.Properties.Name -contains $propName) {
                 if ($c.MatchType -eq 'Equal') {
-                    $E.$propName = [string]$c.Value
+                    $conditionText = [string]$c.Value
                 }
                 else {
-                    $E.$propName = [string]$c.MatchType + ':' + [string]$c.Value
+                    $conditionText = [string]$c.MatchType + ':' + [string]$c.Value
+                }
+                if ($null -eq $E.$propName) {
+                    $E.$propName = $conditionText
+                }
+                else {
+                    $E.$propName = @($E.$propName) + $conditionText
                 }
             }
         }
