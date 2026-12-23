@@ -312,6 +312,21 @@ Describe 'Get-CrwdHbfw' -Tag 'Unit' {
         $result[0].FWPM_CONDITION_IP_LOCAL_ADDRESS | Should -Be '10.0.0.1'
     }
 
+    It 'Preserves repeated remote addresses and matches each subnet' {
+        $subnets = @('10.250.250.0/24', '198.51.100.0/24', '203.0.113.0/24')
+        $conditions = foreach ($subnet in $subnets) {
+            New-MockCondition 'FWPM_CONDITION_IP_REMOTE_ADDRESS' 'Equal' $subnet
+        }
+        $filters = @(New-MockRawFilter -FilterId '110555' -ActionType 'Permit' -Flags 'Persistent, Indexed' -Conditions $conditions)
+        Mock -ModuleName crwd-hbfw Get-WfpFiltersNative -MockWith { $filters }.GetNewClosure()
+
+        foreach ($subnet in $subnets) {
+            $result = @(Get-CrwdHbfw -RIP $subnet)
+            $result | Should -HaveCount 1
+            $result[0].FWPM_CONDITION_IP_REMOTE_ADDRESS | Should -Be $subnets
+        }
+    }
+
     It 'Filters by -RIP' {
         $result = Get-CrwdHbfw -RIP '192.168.1.0/24'
         $result | Should -HaveCount 1
